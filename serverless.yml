@@ -1,0 +1,46 @@
+# Agiteq ProjectPulse GitHub sync: ingest.
+#
+# Deploy (yours) after the processor stack (ProjectPulse-DBWriter-Lambda),
+# which owns the queues:
+#   export WEBHOOK_SECRET_ARN=arn:aws:secretsmanager:...:secret:projectpulse/github-app-webhook-secret-...
+#   npx serverless deploy --stage live
+# Then set the GitHub App's webhook address to the printed endpoint
+# followed by /github/webhook.
+#
+# This Lambda is outside the VPC, has no database access and no GitHub
+# token. Its role can read one secret and send to one queue.
+service: projectpulse-github-ingest
+
+frameworkVersion: '3'
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: ${opt:region, 'us-east-1'}
+  stage: ${opt:stage, 'dev'}
+  memorySize: 256
+  timeout: 8 # GitHub gives up after 10 seconds
+  logRetentionInDays: 30
+  environment:
+    LIVE_QUEUE_URL: ${cf:projectpulse-github-processor-${sls:stage}.LiveQueueUrl}
+    WEBHOOK_SECRET_ARN: ${env:WEBHOOK_SECRET_ARN}
+    LOG_LEVEL: ${env:LOG_LEVEL, 'info'}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action: sqs:SendMessage
+          Resource: ${cf:projectpulse-github-processor-${sls:stage}.LiveQueueArn}
+        - Effect: Allow
+          Action: secretsmanager:GetSecretValue
+          Resource: ${env:WEBHOOK_SECRET_ARN}
+
+functions:
+  ingest:
+    handler: src/handler.handler
+    # Caps how many run at once, so a flood of requests can't run up cost.
+    reservedConcurrency: 20
+    events:
+      - httpApi:
+          method: POST
+          path: /github/webhook

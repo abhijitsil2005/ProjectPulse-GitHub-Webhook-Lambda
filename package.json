@@ -1,0 +1,24 @@
+{
+  "name": "projectpulse-github-webhook-lambda",
+  "version": "1.0.0",
+  "description": "Agiteq ProjectPulse GitHub sync ingest: checks each GitHub App webhook's signature and puts a small message on the live queue. Never touches the database.",
+  "main": "src/handler.js",
+  "private": true,
+  "scripts": {
+    "test": "jest"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@aws-sdk/client-secrets-manager": "^3.700.0",
+    "@aws-sdk/client-sqs": "^3.700.0"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "setupFiles": ["<rootDir>/tests/setup.js"]
+  }
+}
