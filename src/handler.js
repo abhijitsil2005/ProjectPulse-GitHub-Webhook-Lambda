@@ -22,8 +22,18 @@ const USED_EVENTS = new Set(['pull_request', 'pull_request_review', 'installatio
 
 let sqs = null;
 
+// Atlassian's cloud app security requirements ask for HSTS with a max-age of
+// at least a year, plus the usual headers that stop a browser sniffing or
+// framing an API response.
+const SECURITY_HEADERS = {
+  'content-type': 'application/json',
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'x-content-type-options': 'nosniff',
+  'cache-control': 'no-store',
+};
+
 function respond(statusCode, body) {
-  return { statusCode, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+  return { statusCode, headers: SECURITY_HEADERS, body: JSON.stringify(body) };
 }
 
 function header(event, name) {
