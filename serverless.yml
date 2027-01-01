@@ -9,6 +9,12 @@
 #
 # This Lambda is outside the VPC, has no database access and no GitHub
 # token. Its role can read one secret and send to one queue.
+#
+# Jira (the Agiteq ProjectPulse Jira app, a Forge app): the jira function
+# takes the app's calls on /jira/... . Set FORGE_APP_ID to the app's id
+# (ari:cloud:ecosystem::app/...) from the Atlassian developer console before
+# deploying; until then it refuses every call. It holds no Jira credentials:
+# Forge sends a short-lived token with each call.
 service: projectpulse-github-ingest
 
 frameworkVersion: '3'
@@ -24,6 +30,8 @@ provider:
   environment:
     LIVE_QUEUE_URL: ${cf:projectpulse-github-processor-${sls:stage}.LiveQueueUrl}
     WEBHOOK_SECRET_ARN: ${env:WEBHOOK_SECRET_ARN}
+    FORGE_APP_ID: ${env:FORGE_APP_ID, ''}
+    JIRA_SWEEP_FUNCTION_NAME: projectpulse-github-sweep-${sls:stage}-jiraSweep
     LOG_LEVEL: ${env:LOG_LEVEL, 'info'}
   iam:
     role:
@@ -34,6 +42,10 @@ provider:
         - Effect: Allow
           Action: secretsmanager:GetSecretValue
           Resource: ${env:WEBHOOK_SECRET_ARN}
+        # Starts the Jira catch-up in the sweep stack (deployed after this).
+        - Effect: Allow
+          Action: lambda:InvokeFunction
+          Resource: arn:aws:lambda:${aws:region}:${aws:accountId}:function:projectpulse-github-sweep-${sls:stage}-jiraSweep
 
 functions:
   ingest:
@@ -44,3 +56,21 @@ functions:
       - httpApi:
           method: POST
           path: /github/webhook
+
+  jira:
+    handler: src/jira/handler.handler
+    timeout: 5 # Forge gives each call 5 seconds
+    reservedConcurrency: 20
+    events:
+      - httpApi:
+          method: POST
+          path: /jira/events
+      - httpApi:
+          method: POST
+          path: /jira/link
+      - httpApi:
+          method: POST
+          path: /jira/sweep/hourly
+      - httpApi:
+          method: POST
+          path: /jira/sweep/daily
